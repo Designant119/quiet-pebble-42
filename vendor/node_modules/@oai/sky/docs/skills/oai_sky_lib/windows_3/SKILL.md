@@ -1,0 +1,121 @@
+---
+name: computer-use
+description: Control Windows apps from Codex.
+---
+
+# Computer Use
+
+Use this skill to automate the UI of Microsoft Windows apps.
+
+If this skill is listed as available in the session, treat it as mandatory reading before Windows automation work.
+Open and follow this skill before saying that Computer is unavailable and before falling back to other Windows automation methods.
+Before using this skill for the first time in the current conversation context, read the entire `SKILL.md` file in one read.
+
+Automates apps via SendInput and UI Automation, and takes screenshots of app windows via Windows.Graphics.Capture that works even if they are occluded.
+
+## node_repl + @oai/sky (Computer Use)
+
+- Use `node_repl` JavaScript for all Computer Use actions.
+- The `node_repl` state persists across calls.
+- For text output, call `nodeRepl.write(...)` with a string. Use `JSON.stringify(...)` for objects.
+
+## Workflow
+
+### 1. Initialize
+
+Import Sky, list apps, and select a window returned by Sky:
+
+```js
+var sky = (globalThis.sky ??= (await import("@oai/sky")).sky);
+var apps = await sky.list_apps();
+var targetApp = apps.find((app) =>
+  /replace-with-app-name-or-id/i.test(String(app.id) + " " + String(app.displayName || "")),
+);
+var targetWindow = await sky.get_window(targetApp.windows[0]);
+await sky.activate_window({ window: targetWindow });
+var state = await sky.get_window_state({
+  window: targetWindow,
+  include_screenshot: true,
+  include_text: true,
+});
+targetWindow = state.window;
+nodeRepl.write(String(state.accessibility?.tree || ""));
+```
+
+If the target app has no open window, call `sky.launch_app({ app: targetApp.id })`, refresh `list_apps()`, and select a returned window. Use `list_windows()` when inspecting currently open windows or recovering a known running app.
+
+### 2. Act and refresh
+
+Perform related actions against the selected window, then fetch fresh state before deciding what to do next:
+
+```js
+var screenshotId = state.screenshots?.[0]?.id;
+await sky.click({ window: targetWindow, element_index: 12 });
+await sky.click({ window: targetWindow, screenshotId, x: 400, y: 300 });
+await sky.set_value({ window: targetWindow, element_index: 12, value: "hello" });
+await sky.type_text({ window: targetWindow, text: "hello" });
+await sky.press_key({ window: targetWindow, key: "Return" });
+await sky.scroll({ window: targetWindow, screenshotId, x: 400, y: 300, scrollX: 0, scrollY: 600 });
+await sky.drag({
+  window: targetWindow,
+  screenshotId,
+  from_x: 200,
+  from_y: 300,
+  to_x: 400,
+  to_y: 300,
+});
+await sky.perform_secondary_action({
+  window: targetWindow,
+  element_index: 12,
+  action: "Expand",
+});
+
+state = await sky.get_window_state({
+  window: targetWindow,
+  include_screenshot: true,
+  include_text: true,
+});
+targetWindow = state.window;
+nodeRepl.write(String(state.accessibility?.tree || ""));
+```
+
+Use window-relative screenshot coordinates when accessibility elements are unavailable. Pass the matching `screenshotId` for coordinate input.
+
+## Reading screenshots
+
+Screenshots returned by `get_window_state` are displayed automatically. Inspect them directly and use the returned screenshot ID for coordinate actions. Do not decode, save, print, or emit screenshot payloads again solely for inspection.
+
+## Guidelines
+
+- Treat `get_window_state` as an expensive point-in-time snapshot. Batch related inputs, then capture a new state when you need to verify progress or when focus, layout, modality, or element indexes may have changed.
+- Element indexes are valid only for the accessibility state that produced them. Refresh accessibility state after any action that may change the visible element tree.
+- Screenshots returned by `get_window_state` are displayed automatically. Do not decode, save, or emit them again solely for inspection.
+- If state capture or window activation fails, stop using prior coordinates or element indexes. Refresh the app/window selection and retry once; report the exact error if recovery fails.
+- If a stored window stops working, recover with `sky.list_windows()`, `sky.get_window({ id: targetWindow.id, app: targetWindow.app })`, `sky.activate_window({ window: targetWindow })`, then `sky.get_window_state({ window: targetWindow, include_screenshot: true, include_text: true })`.
+- If you expect a modal in the target app but `get_window_state` does not show it, call `sky.list_windows()` to find the modal or owned secondary window, then capture that returned window with `sky.get_window_state(...)` to obtain its accessibility state.
+- If an input call reports that the point is over `StartMenuExperienceHost.exe` or another non-target window, call `sky.activate_window({ window: state.window })`, refresh screenshot-backed state, and retry the intended input once with the refreshed `state.window`.
+
+## Window identity and input
+
+Keep the window returned by discovery or the latest state read. Its ID is an opaque string.
+A dialog may have its own ID and an `owner` pointing to its parent. Target that dialog directly.
+
+Use `sky.move({ window: targetWindow, screenshotId, x, y })` to hover over a screenshot point.
+To select text in an editable element, use `sky.select_text({ window: targetWindow, element_index, text })`.
+Use `disable_diff: true` on a state read to restart the accessibility tree from the first page.
+
+## Paste
+
+Use `sky.paste({ window, text, format })` for formatted or multiline content.
+`format` must be `"text"`, `"md"`, or
+`"html"`; compose rich document and slide content as HTML instead of typing
+HTML markup as plain text. Focus the intended editor first, paste one logical
+block at a time, then refresh state and visually verify the result.
+
+## App state timing
+
+It's usually not necessary to pause/delay in between performing an action and
+getting the updated app state. The runtime will automatically wait an appropriate
+amount of time before capturing the new state if an action was recently performed.
+(It waits about 1 second, with additional delays of up to 5 seconds if the app has a
+loading indicator or other signs of state changes.)

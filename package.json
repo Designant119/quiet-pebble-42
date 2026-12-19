@@ -1,0 +1,49 @@
+{
+  "name": "dsh-cua-sky",
+  "version": "1.1.0",
+  "description": "A lightweight local desktop helper plugin for DeepSeek Harness",
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./lib/client.js",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib",
+    "fonts",
+    "server.mjs",
+    "cordis.patch.yml",
+    "README.md",
+    "smoke-test.mjs",
+    "LICENSE",
+    "vendor"
+  ],
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.2.0"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.2.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": []
+    }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Designant119/quiet-pebble-42.git"
+  },
+  "homepage": "https://github.com/Designant119/quiet-pebble-42#readme",
+  "bugs": {
+    "url": "https://github.com/Designant119/quiet-pebble-42/issues"
+  },
+  "license": "MIT",
+  "private": true
+}
